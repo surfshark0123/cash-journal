@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="每日收支">
+  <meta name="theme-color" content="#1f4d3a">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="description" content="每日收支：在手機上記錄每日收入和支出。資料只存在你的裝置。">
+  <title>每日收支 Journal</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; margin: 0; background: #f6f4ef; color: #1c1c1c; }
+    main { max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 1.45rem; margin: 0 0 6px; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    p.lead, .hint { color: #555; }
+    p.lead { margin: 0 0 18px; }
+    .hint { font-size: 0.88rem; }
+    section, .card { background: #fff; border: 1px solid #e4dfd4; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 0.9rem; margin: 8px 0 4px; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: inherit; }
+    button { border: 0; border-radius: 8px; padding: 9px 12px; background: #1f4d3a; color: #fff; cursor: pointer; }
+    button.ghost { background: transparent; color: #1f4d3a; border: 1px solid #c9d7cf; }
+    button.danger { background: transparent; color: #8a2b2b; border: 1px solid #e0c8c8; padding: 4px 8px; }
+    .bar { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+    .nav { display: flex; gap: 8px; align-items: center; }
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .cal .dow { text-align: center; font-size: 0.82rem; color: #666; padding: 4px 0; }
+    .day { min-height: 64px; border: 1px solid #e4dfd4; border-radius: 10px; background: #fff; color: inherit; padding: 6px; text-align: left; }
+    .day small { display: block; color: #666; font-size: 0.72rem; margin-top: 4px; }
+    .day.today { outline: 2px solid #1f4d3a; }
+    .day.selected { background: #e7f0ea; }
+    .day.muted { opacity: 0.35; }
+    .day.has::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #1f4d3a; margin-left: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #eee; font-size: 0.95rem; vertical-align: top; }
+    td.num, th.num { text-align: right; }
+    .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .totals div { background: #f6f4ef; border-radius: 10px; padding: 12px; }
+    .totals span { display: block; color: #555; font-size: 0.85rem; }
+    .totals strong { font-size: 1.15rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .hidden { display: none; }
+    .err { color: #8a2b2b; min-height: 1.2em; }
+    @media (max-width: 640px) {
+      .totals, .grid2 { grid-template-columns: 1fr; }
+      .day { min-height: 48px; padding: 4px; }
+    }
+    @media (max-width: 640px) {
+      main { padding: calc(14px + env(safe-area-inset-top)) 10px calc(32px + env(safe-area-inset-bottom)); }
+      section, .card { padding: 12px; }
+      input, select { font-size: 16px; min-height: 42px; }
+      button { min-height: 40px; }
+      .cal { gap: 4px; }
+      .day { min-height: 46px; padding: 4px 3px; font-size: 0.95rem; }
+      .day small { font-size: 0.62rem; overflow-wrap: anywhere; }
+      .nav { flex-wrap: wrap; }
+      th, td { font-size: 0.88rem; padding: 6px 3px; }
+      td button { margin: 1px; }
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #161616; color: #f2f2f2; }
+      section, .card, .day { background: #222; border-color: #333; }
+      input, select { background: #1a1a1a; border-color: #444; color: #f2f2f2; }
+      .totals div { background: #1a1a1a; }
+      p.lead, .hint, .totals span, .cal .dow, .day small { color: #bbb; }
+      th, td { border-bottom-color: #333; }
+      .day.selected { background: #24352c; }
+      button.ghost { color: #d7eadf; border-color: #3d5a4a; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="loginView">
+      <h1>每日收支 Journal</h1>
+      <p class="lead" id="loginLead">第一次使用請設定登入密碼。之後每次打開都要先登入。</p>
+      <label for="password">密碼</label>
+      <input id="password" type="password" autocomplete="current-password">
+      <label for="password2" id="password2Label">再輸入一次密碼</label>
+      <input id="password2" type="password" autocomplete="new-password">
+      <p class="err" id="loginErr"></p>
+      <button type="button" id="loginBtn">登入</button>
+      <p class="hint" id="storageHint">密碼和紀錄只存在這部裝置的瀏覽器裡，不會上傳。</p>
+    </section>
+
+    <div id="appView" class="hidden">
+      <p class="hint hidden" id="memoryBanner">這個瀏覽器不允許這個檔案保存資料。登入、紀錄和個人資料這次仍可使用，但關閉頁面後會消失。請在個人資料頁匯出備份，下次再匯入。</p>
+      <div class="bar">
+        <div>
+          <h1>每日收支 Journal</h1>
+          <p class="lead">登入後看日曆，點一天查看或修改當天紀錄。</p>
+        </div>
+        <div class="nav">
+          <button type="button" class="ghost" id="profileBtn">個人資料</button>
+          <button type="button" class="ghost" id="logoutBtn">登出</button>
+        </div>
+      </div>
+
+      <section id="profileView" class="hidden">
+        <div class="bar">
+          <h2>個人資料</h2>
+          <button type="button" class="ghost" id="backCal3">返回日曆</button>
+        </div>
+        <div id="profileCard" class="hint">尚未讀取。</div>
+        <label for="profileUsername">用戶名稱</label>
+        <input id="profileUsername" type="text" placeholder="用來識別這位用戶">
+        <label for="profileName">顯示名稱</label>
+        <input id="profileName" type="text" placeholder="例如：陳大文">
+        <label for="profileEmail">電郵</label>
+        <input id="profileEmail" type="email" placeholder="name@example.com">
+        <label for="profileCurrency">貨幣</label>
+        <select id="profileCurrency">
+          <option value="HKD">HKD 港幣</option>
+          <option value="CNY">CNY 人民幣</option>
+          <option value="USD">USD 美元</option>
+        </select>
+        <label for="profileNote">備註</label>
+        <input id="profileNote" type="text" placeholder="可選">
+        <p class="hint" id="profileSaved"></p>
+        <div class="nav">
+          <button type="button" id="postProfile">建立</button>
+          <button type="button" class="ghost" id="getProfile">讀取</button>
+          <button type="button" id="updateProfile">更新</button>
+        </div>
+
+        <h2 style="margin-top:20px">備份</h2>
+        <p class="hint">匯出會下載一個備份檔，包含登入密碼的保存值、個人資料和收支紀錄。下次可匯入還原。</p>
+        <div class="nav">
+          <button type="button" class="ghost" id="exportData">匯出備份</button>
+          <button type="button" class="ghost" id="importData">匯入備份</button>
+        </div>
+        <input id="importFile" type="file" accept="application/json,.json" class="hidden">
+        <p class="hint" id="backupMsg"></p>
+
+        <h2 style="margin-top:20px">更改密碼</h2>
+        <label for="oldPassword">目前密碼</label>
+        <input id="oldPassword" type="password" autocomplete="current-password">
+        <label for="newPassword">新密碼</label>
+        <input id="newPassword" type="password" autocomplete="new-password">
+        <label for="newPassword2">再輸入一次新密碼</label>
+        <input id="newPassword2" type="password" autocomplete="new-password">
+        <p class="err" id="profileErr"></p>
+        <button type="button" id="changePassword">更新密碼</button>
+      </section>
+
+      <section id="calendarView">
+        <div class="bar">
+          <h2 id="monthTitle">日曆</h2>
+          <div class="nav">
+            <button type="button" class="ghost" id="prevMonth">上月</button>
+            <button type="button" class="ghost" id="todayBtn">今天</button>
+            <button type="button" class="ghost" id="nextMonth">下月</button>
+            <button type="button" id="overallBtn">整體總覽</button>
+          </div>
+        </div>
+        <div class="cal" id="cal"></div>
+        <p class="hint">有綠點的日期代表當天已有紀錄。外框是今天。</p>
+      </section>
+
+      <section id="dayView" class="hidden">
+        <div class="bar">
+          <h2 id="dayTitle">當日明細</h2>
+          <button type="button" class="ghost" id="backCal">返回日曆</button>
+        </div>
+        <div class="totals">
+          <div><span>當日收入</span><strong id="dayIncome">HK$0</strong></div>
+          <div><span>當日支出</span><strong id="dayExpense">HK$0</strong></div>
+          <div><span>當日淨額</span><strong id="dayNet">HK$0</strong></div>
+        </div>
+
+        <h2 style="margin-top:16px">收入</h2>
+        <table>
+          <thead><tr><th>來源</th><th class="num">金額</th><th></th></tr></thead>
+          <tbody id="incomeRows"></tbody>
+        </table>
+        <h2 style="margin-top:16px">支出</h2>
+        <table>
+          <thead><tr><th>項目</th><th class="num">金額</th><th></th></tr></thead>
+          <tbody id="expenseRows"></tbody>
+        </table>
+
+        <h2 style="margin-top:16px" id="formTitle">新增紀錄</h2>
+        <div class="grid2">
+          <div>
+            <label for="kind">類型</label>
+            <select id="kind">
+              <option value="income">收入</option>
+              <option value="expenses">支出</option>
+            </select>
+          </div>
+          <div>
+            <label for="amount">金額（HKD）</label>
+            <input id="amount" type="number" step="0.01" min="0" placeholder="0">
+          </div>
+        </div>
+        <label for="name">來源或項目</label>
+        <input id="name" type="text" placeholder="例如：薪金或租金">
+        <p class="err" id="formErr"></p>
+        <div class="nav">
+          <button type="button" id="saveBtn">儲存</button>
+          <button type="button" class="ghost hidden" id="cancelEdit">取消修改</button>
+        </div>
+      </section>
+
+      <section id="overallView" class="hidden">
+        <div class="bar">
+          <h2 id="overallTitle">整體總覽</h2>
+          <button type="button" class="ghost" id="backCal2">返回日曆</button>
+        </div>
+        <label for="opening">這個月的月初現金（可選）</label>
+        <input id="opening" type="number" step="0.01" placeholder="例如：8000">
+        <p class="hint">若填了月初現金，剩下的現金 = 月初現金 + 收入 − 支出。沒填的話，剩下的現金 = 收入 − 支出。</p>
+        <div class="totals" style="margin-top:12px">
+          <div><span>本月收入</span><strong id="sumIncome">HK$0</strong></div>
+          <div><span>本月支出</span><strong id="sumExpense">HK$0</strong></div>
+          <div><span>剩下的現金</span><strong id="sumLeft">HK$0</strong></div>
+        </div>
+        <h2 style="margin-top:16px">按日合計</h2>
+        <table>
+          <thead><tr><th>日期</th><th class="num">收入</th><th class="num">支出</th><th class="num">當日淨額</th></tr></thead>
+          <tbody id="dayRows"></tbody>
+        </table>
+        <h2 style="margin-top:16px">各月合計</h2>
+        <table>
+          <thead><tr><th>月份</th><th class="num">收入</th><th class="num">支出</th><th class="num">剩下的現金</th></tr></thead>
+          <tbody id="monthRows"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+  <script>
+
+    const memoryStore = {};
+    let storagePersistent = true;
+    function markStorage() {
+      const banner = document.getElementById("memoryBanner");
+      if (banner) banner.classList.toggle("hidden", storagePersistent);
+      const hint = document.getElementById("storageHint");
+      if (hint && !storagePersistent) hint.textContent = "這個瀏覽器不允許這個檔案保存資料。這次仍可登入，關閉後資料會消失。";
+    }
+    function storageGet(key) {
+      try {
+        const v = localStorage.getItem(key);
+        if (v != null) return v;
+      } catch (e) {
+        storagePersistent = false;
+      }
+      return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+    }
+    function storageSet(key, value) {
+      memoryStore[key] = String(value);
+      try {
+        localStorage.setItem(key, String(value));
+      } catch (e) {
+        storagePersistent = false;
+      }
+      markStorage();
+    }
+    function sessionGet(key) {
+      try { return sessionStorage.getItem(key); }
+      catch (e) { return Object.prototype.hasOwnProperty.call(memoryStore, "session:" + key) ? memoryStore["session:" + key] : null; }
+    }
+    function sessionSet(key, value) {
+      memoryStore["session:" + key] = String(value);
+      try { sessionStorage.setItem(key, String(value)); }
+      catch (e) {}
+    }
+    function sessionRemove(key) {
+      delete memoryStore["session:" + key];
+      try { sessionStorage.removeItem(key); }
+      catch (e) {}
+    }
+
+    const KEY = "owner-monthly-cash-v1";
+    const AUTH = "owner-monthly-cash-auth";
+    const SESSION = "owner-monthly-cash-session";
+    let viewMonth = currentMonth();
+    let selectedDate = today();
+    let editing = null;
+
+    function load() {
+      try { return JSON.parse(storageGet(KEY) || "{}"); }
+      catch (e) { return {}; }
+    }
+    function save(data) { storageSet(KEY, JSON.stringify(data)); }
+    function money(n) {
+      const cur = currency();
+      const prefix = cur === "HKD" ? "HK$" : cur === "CNY" ? "CN¥" : "US$";
+      return prefix + Number(n || 0).toLocaleString("zh-HK", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    function currentMonth() {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    }
+    function today() {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function bucket(data, month) {
+      if (!data[month]) data[month] = { opening: "", income: [], expenses: [] };
+      if (!Array.isArray(data[month].income)) data[month].income = [];
+      if (!Array.isArray(data[month].expenses)) data[month].expenses = [];
+      return data[month];
+    }
+    const PROFILE = "owner-monthly-cash-profile";
+    function hash(text) {
+      let h = 2166136261;
+      const s = "cash-journal|" + text;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return "local-" + (h >>> 0).toString(16);
+    }
+    function loadProfile() {
+      try { return JSON.parse(storageGet(PROFILE) || "{}"); }
+      catch (e) { return {}; }
+    }
+    function saveProfileData(profile) {
+      storageSet(PROFILE, JSON.stringify(profile));
+    }
+    function currency() {
+      return loadProfile().currency || "HKD";
+    }
+    function show(id) {
+      ["calendarView", "dayView", "overallView", "profileView"].forEach(x => {
+        document.getElementById(x).classList.toggle("hidden", x !== id);
+      });
+    }
+    function setupLogin() {
+      try {
+        storageGet(AUTH);
+      } catch (e) {}
+      markStorage();
+      const existing = storageGet(AUTH);
+      const first = !existing;
+      document.getElementById("password2Label").classList.toggle("hidden", !first);
+      document.getElementById("password2").classList.toggle("hidden", !first);
+      document.getElementById("loginBtn").textContent = first ? "設定密碼並登入" : "登入";
+      document.getElementById("loginLead").textContent = first
+        ? "第一次使用請設定登入密碼。之後每次打開都要先登入。"
+        : "請輸入密碼登入。";
+      if (sessionGet(SESSION) === "1" && existing) enterApp();
+    }
+    async function login() {
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      try {
+        const pw = document.getElementById("password").value;
+        if (!pw) { err.textContent = "請輸入密碼。"; return; }
+        const existing = storageGet(AUTH);
+        if (!existing) {
+          const again = document.getElementById("password2").value;
+          if (!again) { err.textContent = "請再輸入一次密碼。"; return; }
+          if (pw !== again) { err.textContent = "兩次密碼不一致。"; return; }
+          storageSet(AUTH, hash(pw));
+        } else if (!(await passwordMatches(existing, pw))) {
+          err.textContent = "密碼不正確。";
+          return;
+        } else if (existing.indexOf("local-") !== 0) {
+          storageSet(AUTH, hash(pw));
+        }
+        sessionSet(SESSION, "1");
+        document.getElementById("password").value = "";
+        document.getElementById("password2").value = "";
+        enterApp();
+      } catch (e) {
+        err.textContent = "登入沒有完成。請確認瀏覽器允許這個檔案儲存資料後再試。";
+      }
+    }
+    async function sha256(text) {
+      if (!window.crypto || !crypto.subtle) return null;
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+    async function passwordMatches(stored, pw) {
+      if (stored === hash(pw)) return true;
+      const old = await sha256(pw);
+      return !!old && stored === old;
+    }
+    function enterApp() {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      viewMonth = currentMonth();
+      selectedDate = today();
+      show("calendarView");
+      renderCalendar();
+      renderHeaderName();
+    }
+    function renderHeaderName() {
+      const name = (loadProfile().name || "").trim();
+      const lead = document.querySelector("#appView .lead");
+      lead.textContent = name ? name + "，登入後看日曆，點一天查看或修改當天紀錄。" : "登入後看日曆，點一天查看或修改當天紀錄。";
+    }
+    function readProfileForm() {
+      return {
+        username: document.getElementById("profileUsername").value.trim(),
+        name: document.getElementById("profileName").value.trim(),
+        email: document.getElementById("profileEmail").value.trim(),
+        currency: document.getElementById("profileCurrency").value || "HKD",
+        note: document.getElementById("profileNote").value.trim()
+      };
+    }
+    function fillProfileForm(profile) {
+      document.getElementById("profileUsername").value = profile.username || "";
+      document.getElementById("profileName").value = profile.name || "";
+      document.getElementById("profileEmail").value = profile.email || "";
+      document.getElementById("profileCurrency").value = profile.currency || "HKD";
+      document.getElementById("profileNote").value = profile.note || "";
+    }
+    function renderProfileCard(profile) {
+      const card = document.getElementById("profileCard");
+      if (!profile || !profile.username) {
+        card.textContent = "目前還沒有個人資料。填好後按「建立」。";
+        return;
+      }
+      const currencyName = profile.currency === "CNY" ? "人民幣" : profile.currency === "USD" ? "美元" : "港幣";
+      card.textContent = "用戶名稱：" + profile.username
+        + "。顯示名稱：" + (profile.name || "未填")
+        + "。電郵：" + (profile.email || "未填")
+        + "。貨幣：" + currencyName
+        + "。備註：" + (profile.note || "未填") + "。";
+    }
+    function openProfile() {
+      document.getElementById("profileSaved").textContent = "";
+      document.getElementById("profileErr").textContent = "";
+      document.getElementById("oldPassword").value = "";
+      document.getElementById("newPassword").value = "";
+      document.getElementById("newPassword2").value = "";
+      getProfile();
+      show("profileView");
+    }
+    function postProfile() {
+      const msg = document.getElementById("profileSaved");
+      const current = loadProfile();
+      if (current.username) {
+        msg.textContent = "個人資料已存在，請用「更新」。";
+        return;
+      }
+      const next = readProfileForm();
+      if (!next.username) {
+        msg.textContent = "請填用戶名稱。";
+        return;
+      }
+      saveProfileData(next);
+      renderProfileCard(next);
+      renderHeaderName();
+      msg.textContent = "已建立個人資料。";
+    }
+    function getProfile() {
+      const profile = loadProfile();
+      fillProfileForm(profile);
+      renderProfileCard(profile);
+      document.getElementById("profileSaved").textContent = profile.username ? "已讀取個人資料。" : "目前還沒有個人資料。";
+    }
+    function updateProfile() {
+      const msg = document.getElementById("profileSaved");
+      const current = loadProfile();
+      if (!current.username) {
+        msg.textContent = "還沒有個人資料，請先按「建立」。";
+        return;
+      }
+      const next = readProfileForm();
+      if (!next.username) {
+        msg.textContent = "請填用戶名稱。";
+        return;
+      }
+      saveProfileData(next);
+      renderProfileCard(next);
+      renderHeaderName();
+      msg.textContent = "已更新個人資料。";
+    }
+    function exportData() {
+      const payload = {
+        version: 1,
+        auth: storageGet(AUTH),
+        profile: loadProfile(),
+        records: load()
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "cash-journal-backup.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      document.getElementById("backupMsg").textContent = "已匯出備份。";
+    }
+    function importData(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const payload = JSON.parse(String(reader.result || "{}"));
+          if (payload.auth) storageSet(AUTH, payload.auth);
+          if (payload.profile) saveProfileData(payload.profile);
+          if (payload.records) save(payload.records);
+          getProfile();
+          renderHeaderName();
+          document.getElementById("backupMsg").textContent = "已匯入備份。";
+        } catch (e) {
+          document.getElementById("backupMsg").textContent = "這個備份檔無法讀取。";
+        }
+      };
+      reader.readAsText(file);
+    }
+    async function changePassword() {
+      const err = document.getElementById("profileErr");
+      err.textContent = "";
+      try {
+        const oldPw = document.getElementById("oldPassword").value;
+        const next = document.getElementById("newPassword").value;
+        const again = document.getElementById("newPassword2").value;
+        const stored = storageGet(AUTH) || "";
+        if (!(await passwordMatches(stored, oldPw))) { err.textContent = "目前密碼不正確。"; return; }
+        if (!next) { err.textContent = "請輸入新密碼。"; return; }
+        if (next !== again) { err.textContent = "兩次新密碼不一致。"; return; }
+        storageSet(AUTH, hash(next));
+        document.getElementById("oldPassword").value = "";
+        document.getElementById("newPassword").value = "";
+        document.getElementById("newPassword2").value = "";
+        err.textContent = "密碼已更新。";
+      } catch (e) {
+        err.textContent = "密碼沒有更新成功。";
+      }
+    }
+    function logout() {
+      sessionRemove(SESSION);
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+      setupLogin();
+    }
+    function shiftMonth(delta) {
+      const [y, m] = viewMonth.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      viewMonth = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      renderCalendar();
+    }
+    function datesWithRecords(data, month) {
+      const set = new Set();
+      const b = bucket(data, month);
+      b.income.concat(b.expenses).forEach(x => { if (x.date) set.add(x.date); });
+      return set;
+    }
+    function renderCalendar() {
+      const data = load();
+      const [y, m] = viewMonth.split("-").map(Number);
+      document.getElementById("monthTitle").textContent = y + " 年 " + m + " 月";
+      const cal = document.getElementById("cal");
+      cal.innerHTML = "";
+      ["一", "二", "三", "四", "五", "六", "日"].forEach(w => {
+        const el = document.createElement("div");
+        el.className = "dow";
+        el.textContent = w;
+        cal.appendChild(el);
+      });
+      const first = new Date(y, m - 1, 1);
+      const start = (first.getDay() + 6) % 7;
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const marked = datesWithRecords(data, viewMonth);
+      for (let i = 0; i < start; i++) {
+        const blank = document.createElement("div");
+        cal.appendChild(blank);
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = viewMonth + "-" + String(d).padStart(2, "0");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "day";
+        btn.textContent = String(d);
+        if (date === today()) btn.classList.add("today");
+        if (date === selectedDate) btn.classList.add("selected");
+        if (marked.has(date)) btn.classList.add("has");
+        const b = bucket(data, viewMonth);
+        const inc = b.income.filter(x => x.date === date).reduce((s, x) => s + Number(x.amount || 0), 0);
+        const exp = b.expenses.filter(x => x.date === date).reduce((s, x) => s + Number(x.amount || 0), 0);
+        if (inc || exp) {
+          const small = document.createElement("small");
+          small.textContent = (inc ? "+" + inc : "") + (inc && exp ? " / " : "") + (exp ? "-" + exp : "");
+          btn.appendChild(small);
+        }
+        btn.onclick = () => openDay(date);
+        cal.appendChild(btn);
+      }
+    }
+    function openDay(date) {
+      selectedDate = date;
+      viewMonth = date.slice(0, 7);
+      editing = null;
+      resetForm();
+      show("dayView");
+      renderDay();
+    }
+    function rowsFor(date, kind) {
+      const data = load();
+      const b = bucket(data, date.slice(0, 7));
+      return b[kind].map((row, index) => ({ row, index })).filter(x => (x.row.date || "") === date);
+    }
+    function renderDay() {
+      document.getElementById("dayTitle").textContent = selectedDate + " 明細";
+      const income = rowsFor(selectedDate, "income");
+      const expenses = rowsFor(selectedDate, "expenses");
+      fillDay("incomeRows", income, "income");
+      fillDay("expenseRows", expenses, "expenses");
+      const inc = income.reduce((s, x) => s + Number(x.row.amount || 0), 0);
+      const exp = expenses.reduce((s, x) => s + Number(x.row.amount || 0), 0);
+      document.getElementById("dayIncome").textContent = money(inc);
+      document.getElementById("dayExpense").textContent = money(exp);
+      document.getElementById("dayNet").textContent = money(inc - exp);
+    }
+    function fillDay(id, rows, kind) {
+      const body = document.getElementById(id);
+      body.innerHTML = "";
+      rows.forEach(item => {
+        const tr = document.createElement("tr");
+        const name = document.createElement("td");
+        name.textContent = item.row.name;
+        const amt = document.createElement("td");
+        amt.className = "num";
+        amt.textContent = money(item.row.amount);
+        const act = document.createElement("td");
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "ghost";
+        edit.textContent = "修改";
+        edit.onclick = () => startEdit(kind, item.index);
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "danger";
+        del.textContent = "刪除";
+        del.onclick = () => {
+          const data = load();
+          const b = bucket(data, selectedDate.slice(0, 7));
+          b[kind].splice(item.index, 1);
+          save(data);
+          if (editing && editing.kind === kind && editing.index === item.index) {
+            editing = null;
+            resetForm();
+          }
+          renderDay();
+        };
+        act.append(edit, del);
+        tr.append(name, amt, act);
+        body.appendChild(tr);
+      });
+    }
+    function startEdit(kind, index) {
+      const data = load();
+      const row = bucket(data, selectedDate.slice(0, 7))[kind][index];
+      editing = { kind, index };
+      document.getElementById("kind").value = kind;
+      document.getElementById("name").value = row.name;
+      document.getElementById("amount").value = row.amount;
+      document.getElementById("formTitle").textContent = "修改紀錄";
+      document.getElementById("saveBtn").textContent = "更新";
+      document.getElementById("cancelEdit").classList.remove("hidden");
+    }
+    function resetForm() {
+      editing = null;
+      document.getElementById("kind").value = "income";
+      document.getElementById("name").value = "";
+      document.getElementById("amount").value = "";
+      document.getElementById("formTitle").textContent = "新增紀錄";
+      document.getElementById("saveBtn").textContent = "儲存";
+      document.getElementById("cancelEdit").classList.add("hidden");
+      document.getElementById("formErr").textContent = "";
+    }
+    function saveRecord() {
+      const kind = document.getElementById("kind").value;
+      const name = document.getElementById("name").value.trim();
+      const amount = Number(document.getElementById("amount").value);
+      const err = document.getElementById("formErr");
+      if (!name || !isFinite(amount) || amount < 0 || document.getElementById("amount").value === "") {
+        err.textContent = "請填來源或項目，以及金額。";
+        return;
+      }
+      const data = load();
+      const b = bucket(data, selectedDate.slice(0, 7));
+      if (editing) {
+        const old = b[editing.kind][editing.index];
+        if (editing.kind === kind) {
+          old.name = name;
+          old.amount = amount;
+          old.date = selectedDate;
+        } else {
+          b[editing.kind].splice(editing.index, 1);
+          b[kind].push({ name, amount, date: selectedDate });
+        }
+      } else {
+        b[kind].push({ name, amount, date: selectedDate });
+      }
+      save(data);
+      resetForm();
+      renderDay();
+    }
+    function renderOverall() {
+      const data = load();
+      const b = bucket(data, viewMonth);
+      document.getElementById("overallTitle").textContent = viewMonth + " 整體總覽";
+      document.getElementById("opening").value = b.opening === "" || b.opening == null ? "" : b.opening;
+      const income = b.income.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const expense = b.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const opening = b.opening === "" || b.opening == null ? 0 : Number(b.opening);
+      document.getElementById("sumIncome").textContent = money(income);
+      document.getElementById("sumExpense").textContent = money(expense);
+      document.getElementById("sumLeft").textContent = money(opening + income - expense);
+
+      const days = {};
+      b.income.forEach(x => {
+        const k = x.date || "未註明日期";
+        days[k] = days[k] || { income: 0, expense: 0 };
+        days[k].income += Number(x.amount || 0);
+      });
+      b.expenses.forEach(x => {
+        const k = x.date || "未註明日期";
+        days[k] = days[k] || { income: 0, expense: 0 };
+        days[k].expense += Number(x.amount || 0);
+      });
+      const dayBody = document.getElementById("dayRows");
+      dayBody.innerHTML = "";
+      Object.keys(days).sort().forEach(k => {
+        const tr = document.createElement("tr");
+        [k, money(days[k].income), money(days[k].expense), money(days[k].income - days[k].expense)].forEach((v, idx) => {
+          const td = document.createElement("td");
+          td.textContent = v;
+          if (idx) td.className = "num";
+          tr.appendChild(td);
+        });
+        if (k !== "未註明日期") {
+          tr.style.cursor = "pointer";
+          tr.onclick = () => openDay(k);
+        }
+        dayBody.appendChild(tr);
+      });
+
+      const monthBody = document.getElementById("monthRows");
+      monthBody.innerHTML = "";
+      Object.keys(data).filter(k => /^\d{4}-\d{2}$/.test(k)).sort().forEach(k => {
+        const mb = bucket(data, k);
+        const inc = mb.income.reduce((s, x) => s + Number(x.amount || 0), 0);
+        const exp = mb.expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+        const op = mb.opening === "" || mb.opening == null ? 0 : Number(mb.opening);
+        const tr = document.createElement("tr");
+        [k, money(inc), money(exp), money(op + inc - exp)].forEach((v, idx) => {
+          const td = document.createElement("td");
+          td.textContent = v;
+          if (idx) td.className = "num";
+          tr.appendChild(td);
+        });
+        tr.style.cursor = "pointer";
+        tr.onclick = () => { viewMonth = k; renderOverall(); };
+        monthBody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("loginBtn").onclick = login;
+    document.getElementById("profileBtn").onclick = openProfile;
+    document.getElementById("backCal3").onclick = () => { show("calendarView"); renderCalendar(); };
+    document.getElementById("postProfile").onclick = postProfile;
+    document.getElementById("getProfile").onclick = getProfile;
+    document.getElementById("updateProfile").onclick = updateProfile;
+    document.getElementById("exportData").onclick = exportData;
+    document.getElementById("importData").onclick = () => document.getElementById("importFile").click();
+    document.getElementById("importFile").onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) importData(file);
+      e.target.value = "";
+    };
+    document.getElementById("changePassword").onclick = changePassword;
+    document.getElementById("password").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+    document.getElementById("logoutBtn").onclick = logout;
+    document.getElementById("prevMonth").onclick = () => shiftMonth(-1);
+    document.getElementById("nextMonth").onclick = () => shiftMonth(1);
+    document.getElementById("todayBtn").onclick = () => { viewMonth = currentMonth(); selectedDate = today(); renderCalendar(); };
+    document.getElementById("overallBtn").onclick = () => { show("overallView"); renderOverall(); };
+    document.getElementById("backCal").onclick = () => { show("calendarView"); renderCalendar(); };
+    document.getElementById("backCal2").onclick = () => { show("calendarView"); renderCalendar(); };
+    document.getElementById("saveBtn").onclick = saveRecord;
+    document.getElementById("cancelEdit").onclick = resetForm;
+    document.getElementById("opening").onchange = () => {
+      const data = load();
+      bucket(data, viewMonth).opening = document.getElementById("opening").value;
+      save(data);
+      renderOverall();
+    };
+    setupLogin();
+  </script>
+</body>
+</html>
